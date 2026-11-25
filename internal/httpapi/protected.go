@@ -170,28 +170,33 @@ func validApprovalID(id string) bool {
 	return err == nil && hex.EncodeToString(decoded) == id
 }
 
-func (s *reviewState) confirmEndpoint(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
-	id := r.PathValue("id")
-	if validApprovalID(id) {
-		audit.approvalID = id
+func approvalAction(
+	allowed func(authn.Principal) bool,
+	action func(string, authn.Principal) (approval, error),
+) protectedEndpoint {
+	return func(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
+		id := r.PathValue("id")
+		if validApprovalID(id) {
+			audit.approvalID = id
+		}
+		if !allowed(p) {
+			problem(w, 403, "forbidden")
+			return
+		}
+		if audit.approvalID == "" {
+			problem(w, 404, "approval_not_found")
+			return
+		}
+		if !decodeInput(w, r, &struct{}{}) {
+			return
+		}
+		entry, err := action(id, p)
+		if err != nil {
+			approvalError(w, err)
+			return
+		}
+		writeJSON(w, 200, entry)
 	}
-	if !policy.CanConfirm(p) {
-		problem(w, 403, "forbidden")
-		return
-	}
-	if audit.approvalID == "" {
-		problem(w, 404, "approval_not_found")
-		return
-	}
-	if !decodeInput(w, r, &struct{}{}) {
-		return
-	}
-	entry, err := s.confirm(id, p)
-	if err != nil {
-		approvalError(w, err)
-		return
-	}
-	writeJSON(w, 200, entry)
 }
 
 func (s *reviewState) markEndpoint(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {

@@ -32,3 +32,7 @@ func CanRequestApproval(p authn.Principal, tool Tool) bool {
 func CanConfirm(p authn.Principal) bool {
 	return p.ActorID != "" && p.Role == authn.Administrator
 }
+
+func CanCancel(p authn.Principal) bool {
+	return p.ActorID != "" && p.Role == authn.Administrator
+}

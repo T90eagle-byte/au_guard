@@ -120,7 +120,8 @@ func (s *Server) Handler() http.Handler {
 	protect("/v1/tools/read_artifact", policy.ReadArtifact, s.artifactEndpoint(policy.ReadArtifact))
 	protect("/v1/tools/hash_artifact", policy.HashArtifact, s.artifactEndpoint(policy.HashArtifact))
 	protect("/v1/approvals", policy.MarkReviewed, state.createEndpoint)
-	protect("/v1/approvals/{id}/confirm", policy.MarkReviewed, state.confirmEndpoint)
+	protect("/v1/approvals/{id}/confirm", policy.MarkReviewed, approvalAction(policy.CanConfirm, state.confirm))
+	protect("/v1/approvals/{id}/cancel", policy.MarkReviewed, approvalAction(policy.CanCancel, state.cancel))
 	protect("/v1/tools/mark_reviewed", policy.MarkReviewed, state.markEndpoint)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "not_found") })
 	var handler http.Handler = mux
@@ -243,7 +244,7 @@ func withRequestIDSource(next http.Handler, logger *slog.Logger, random func([]b
 		}
 		route := "unknown"
 		switch r.Pattern {
-		case "/healthz", "/readyz", "/v1/events", "/v1/tools/read_artifact", "/v1/tools/hash_artifact", "/v1/tools/mark_reviewed", "/v1/approvals", "/v1/approvals/{id}/confirm":
+		case "/healthz", "/readyz", "/v1/events", "/v1/tools/read_artifact", "/v1/tools/hash_artifact", "/v1/tools/mark_reviewed", "/v1/approvals", "/v1/approvals/{id}/confirm", "/v1/approvals/{id}/cancel":
 			route = r.Pattern
 		}
 		logger.Info("HTTP-запрос", "request_id", id, "route", route, "status", sw.status, "duration_ms", time.Since(start).Milliseconds())

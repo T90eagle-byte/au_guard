@@ -22,6 +22,7 @@ const (
 	pending   approvalStatus = "pending"
 	confirmed approvalStatus = "confirmed"
 	consumed  approvalStatus = "consumed"
+	canceled  approvalStatus = "canceled"
 	expired   approvalStatus = "expired"
 )
 
@@ -37,6 +38,7 @@ type approval struct {
 	ID          string                 `json:"id"`
 	ActorID     string                 `json:"actor_id"`
 	ConfirmerID string                 `json:"confirmer_id,omitempty"`
+	CanceledBy  string                 `json:"canceled_by,omitempty"`
 	Tool        policy.Tool            `json:"tool"`
 	Arguments   tools.MarkReviewedArgs `json:"arguments"`
 	Digest      string                 `json:"digest"`
@@ -82,7 +84,7 @@ func (s *reviewState) current(id string) (approval, error) {
 	if !exists {
 		return approval{}, errApprovalNotFound
 	}
-	if entry.Status == expired || (entry.Status != consumed && !s.now().Before(entry.ExpiresAt)) {
+	if entry.Status == expired || ((entry.Status == pending || entry.Status == confirmed) && !s.now().Before(entry.ExpiresAt)) {
 		entry.Status = expired
 		s.approvals[id] = entry
 		return approval{}, errApprovalExpired
@@ -108,6 +110,25 @@ func (s *reviewState) confirm(id string, p authn.Principal) (approval, error) {
 	}
 	entry.ConfirmerID = p.ActorID
 	entry.Status = confirmed
+	s.approvals[id] = entry
+	return entry, nil
+}
+
+func (s *reviewState) cancel(id string, p authn.Principal) (approval, error) {
+	if !policy.CanCancel(p) {
+		return approval{}, errApprovalForbidden
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, err := s.current(id)
+	if err != nil {
+		return approval{}, err
+	}
+	if entry.Status != pending && entry.Status != confirmed {
+		return approval{}, errApprovalConflict
+	}
+	entry.Status = canceled
+	entry.CanceledBy = p.ActorID
 	s.approvals[id] = entry
 	return entry, nil
 }

@@ -44,6 +44,11 @@ func TestRoleMatrix(t *testing.T) {
 				t.Errorf("CanConfirm = %v, want %v", got, row.confirm)
 			}
 		})
+		t.Run(string(row.role)+"/cancel", func(t *testing.T) {
+			if got := CanCancel(p); got != row.confirm {
+				t.Errorf("CanCancel = %v, want %v", got, row.confirm)
+			}
+		})
 	}
 	if CanInvoke(authn.Principal{Role: authn.Reader}, ReadArtifact) ||
 		CanConfirm(authn.Principal{Role: authn.Administrator}) ||
