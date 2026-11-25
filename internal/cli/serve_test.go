@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"example.org/auguard/internal/authn"
 )
 
 func TestServeRejectsExternalAddressAndBadConfig(t *testing.T) {
@@ -25,8 +27,12 @@ func TestServePortInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
+	path, _, err := authn.InitTokens(t.TempDir() + "/credentials")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out, errOut bytes.Buffer
-	code := runServe(context.Background(), []string{"--addr", l.Addr().String()}, &out, &errOut)
+	code := runServe(context.Background(), []string{"--addr", l.Addr().String(), "--tokens-file", path, "--artifact-root", t.TempDir()}, &out, &errOut)
 	if code != 4 || out.Len() != 0 {
 		t.Fatalf("код=%d вывод=%q", code, out.String())
 	}

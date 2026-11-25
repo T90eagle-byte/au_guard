@@ -14,18 +14,8 @@ type Event struct {
 }
 
 func (e Event) Validate() error {
-	if len(e.ID) < 1 || len(e.ID) > 64 {
+	if !ValidID(e.ID) {
 		return &ValidationError{Field: "id"}
-	}
-
-	for i := 0; i < len(e.ID); i++ {
-		c := e.ID[i]
-		if !((c >= 'A' && c <= 'Z') ||
-			(c >= 'a' && c <= 'z') ||
-			(c >= '0' && c <= '9') ||
-			c == '_' || c == '-') {
-			return &ValidationError{Field: "id"}
-		}
 	}
 
 	if e.Kind != "auth" && e.Kind != "file" && e.Kind != "process" {
@@ -56,4 +46,22 @@ func (e Event) Validate() error {
 	}
 
 	return nil
+}
+
+func ValidID(id string) bool {
+	if len(id) < 1 || len(id) > 64 {
+		return false
+	}
+
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if !((c >= 'A' && c <= 'Z') ||
+			(c >= 'a' && c <= 'z') ||
+			(c >= '0' && c <= '9') ||
+			c == '_' || c == '-') {
+			return false
+		}
+	}
+
+	return true
 }

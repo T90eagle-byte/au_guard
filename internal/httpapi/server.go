@@ -15,7 +15,9 @@ import (
 	"sync"
 	"time"
 
+	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/events"
+	"example.org/auguard/internal/policy"
 )
 
 const maxBody = 1 << 20
@@ -26,6 +28,10 @@ type Ingestor interface {
 type Readiness interface{ Ping(context.Context) error }
 
 type Server struct {
+	Tokens    []authn.TokenRecord
+	Artifacts ArtifactReader
+	Hasher    ArtifactHasher
+	state     *reviewState
 	Ingestor  Ingestor
 	Readiness Readiness
 	Logger    *slog.Logger
@@ -45,22 +51,29 @@ func decodeEvent(raw []byte, max int) (events.Event, error) {
 	if len(raw) > max {
 		return ev, errTooLarge
 	}
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return ev, errBadJSON
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&ev); err != nil {
-		return events.Event{}, errBadJSON
-	}
-	if err := d.Decode(new(any)); err != io.EOF {
-		return events.Event{}, errOneValue
+	if err := decodeObject(raw, &ev); err != nil {
+		return events.Event{}, err
 	}
 	if err := ev.Validate(); err != nil {
 		return events.Event{}, err
 	}
 	return ev, nil
+}
+
+func decodeObject(raw []byte, dst any) error {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return errBadJSON
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dst); err != nil {
+		return errBadJSON
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errOneValue
+	}
+	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -86,15 +99,33 @@ func (s *Server) Handler() http.Handler {
 	}
 	register("/healthz", "GET", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	register("/readyz", "GET", s.ready)
-	register("/v1/events", "POST", s.ingest)
+	logger := s.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	state := s.state
+	if state == nil {
+		state = newReviewState()
+	}
+	protect := func(path string, tool policy.Tool, endpoint protectedEndpoint) {
+		register(path, "POST", protected(s.Tokens, logger, tool, endpoint).ServeHTTP)
+	}
+	protect("/v1/events", policy.IngestEvent, func(w http.ResponseWriter, r *http.Request, p authn.Principal, _ *auditEntry) {
+		if !policy.CanInvoke(p, policy.IngestEvent) {
+			problem(w, 403, "forbidden")
+			return
+		}
+		s.ingest(w, r)
+	})
+	protect("/v1/tools/read_artifact", policy.ReadArtifact, s.artifactEndpoint(policy.ReadArtifact))
+	protect("/v1/tools/hash_artifact", policy.HashArtifact, s.artifactEndpoint(policy.HashArtifact))
+	protect("/v1/approvals", policy.MarkReviewed, state.createEndpoint)
+	protect("/v1/approvals/{id}/confirm", policy.MarkReviewed, state.confirmEndpoint)
+	protect("/v1/tools/mark_reviewed", policy.MarkReviewed, state.markEndpoint)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "not_found") })
 	var handler http.Handler = mux
 	if s.RateLimit > 0 && s.RateWindow > 0 {
 		handler = (&limiter{limit: s.RateLimit, window: s.RateWindow}).wrap(handler)
-	}
-	logger := s.Logger
-	if logger == nil {
-		logger = slog.Default()
 	}
 	return withRequestID(handler, logger)
 }
@@ -120,20 +151,8 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || !strings.EqualFold(media, "application/json") {
-		problem(w, 415, "unsupported_media_type")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			problem(w, 413, "body_too_large")
-		} else {
-			problem(w, 400, "bad_json")
-		}
+	raw, ok := readJSONBody(w, r)
+	if !ok {
 		return
 	}
 	ev, err := decodeEvent(raw, maxBody)
@@ -160,6 +179,26 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, decision)
+}
+
+func readJSONBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || !strings.EqualFold(media, "application/json") {
+		problem(w, 415, "unsupported_media_type")
+		return nil, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			problem(w, 413, "body_too_large")
+		} else {
+			problem(w, 400, "bad_json")
+		}
+		return nil, false
+	}
+	return raw, true
 }
 
 type requestIDKey struct{}
@@ -203,9 +242,9 @@ func withRequestIDSource(next http.Handler, logger *slog.Logger, random func([]b
 			sw.status = 200
 		}
 		route := "unknown"
-		switch r.URL.Path {
-		case "/healthz", "/readyz", "/v1/events":
-			route = r.URL.Path
+		switch r.Pattern {
+		case "/healthz", "/readyz", "/v1/events", "/v1/tools/read_artifact", "/v1/tools/hash_artifact", "/v1/tools/mark_reviewed", "/v1/approvals", "/v1/approvals/{id}/confirm":
+			route = r.Pattern
 		}
 		logger.Info("HTTP-запрос", "request_id", id, "route", route, "status", sw.status, "duration_ms", time.Since(start).Milliseconds())
 	})

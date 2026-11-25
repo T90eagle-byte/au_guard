@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,11 +17,14 @@ import (
 	"testing"
 	"time"
 
+	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/events"
 	"example.org/auguard/internal/pipeline"
 )
 
 const valid = `{"id":"evt-001","kind":"auth","severity":2,"message":"login denied"}`
+
+const testOperatorToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 type testIngestor struct {
 	calls atomic.Int32
@@ -43,6 +47,9 @@ func request(h http.Handler, method, path, body, contentType string) *httptest.R
 	if contentType != "" {
 		r.Header.Set("Content-Type", contentType)
 	}
+	if path == "/v1/events" {
+		r.Header.Set("Authorization", "Bearer "+testOperatorToken)
+	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w
@@ -51,6 +58,7 @@ func setup() (*Server, *testIngestor, *bytes.Buffer) {
 	i := &testIngestor{}
 	logs := &bytes.Buffer{}
 	s := &Server{Ingestor: i, Readiness: readyFunc(func(context.Context) error { return nil }), Logger: slog.New(slog.NewJSONHandler(logs, nil))}
+	s.Tokens = []authn.TokenRecord{{ActorID: "test-operator", Role: authn.Operator, SHA256: sha256.Sum256([]byte(testOperatorToken))}}
 	return s, i, logs
 }
 
@@ -138,9 +146,9 @@ func TestRequestIDAndSensitiveLogs(t *testing.T) {
 	}
 	r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(strings.Replace(valid, "login denied", "message-secret", 1)))
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Authorization", "Bearer token-secret")
+	r.Header.Set("Authorization", "Bearer "+testOperatorToken)
 	h.ServeHTTP(httptest.NewRecorder(), r)
-	for _, secret := range []string{"client-secret", "token-secret", "message-secret", "unknown-secret"} {
+	for _, secret := range []string{"client-secret", "token-secret", "message-secret", "unknown-secret", testOperatorToken} {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatalf("журнал содержит %s", secret)
 		}
@@ -164,6 +172,7 @@ func TestContextAndProcessingError(t *testing.T) {
 	}
 	r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(valid)).WithContext(ctx)
 	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+testOperatorToken)
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 500 || strings.Contains(w.Body.String(), "секрет") || !strings.Contains(w.Body.String(), "processing_failed") {
@@ -180,6 +189,7 @@ func TestCanceledRequestCannotSucceed(t *testing.T) {
 	cancel()
 	r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(valid)).WithContext(ctx)
 	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+testOperatorToken)
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 500 || !strings.Contains(w.Body.String(), "processing_failed") {
