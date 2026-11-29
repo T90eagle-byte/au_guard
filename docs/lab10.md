@@ -5,13 +5,14 @@ CGO_ENABLED=1 и gcc. После получения зависимости шт�
 офлайн.
 
 ~~~bash
+mkdir -p -m 700 ./var
 mkdir -p -m 700 ./var/artifacts
 CGO_ENABLED=1 go run ./cmd/au-guard serve --addr 127.0.0.1:8080 \
   --artifact-root ./var/artifacts --db ./var/state.db \
   --tokens-file "$HOME/.config/au_guard/tokens.json"
 ~~~
 
-Директория базы закрыта для других пользователей, файл имеет режим 0600.
+Каталог ./var должен иметь режим 0700, файл базы имеет режим 0600.
 Сервер открывает БД и применяет встроенные миграции 001 и 002 до открытия
 HTTP-порта. Повторные открытия используют schema_migrations. Readiness
 проверяет доступность соединения с deadline.
@@ -50,3 +51,17 @@ GOPROXY=off go test -count=1 -v ./internal/store
 GOPROXY=off go test -count=1 -v -run '^TestLab10HTTPRestart$' ./internal/httpapi
 ./scripts/check.sh
 ~~~
+
+## Дополнительное задание. Dry-run миграций
+
+~~~bash
+GOPROXY=off go run ./cmd/au-guard migrate --dry-run --db ./var/state.db
+GOPROXY=off go test -v -count=1 -run '^TestMigrationDryRun$' ./internal/store
+~~~
+
+Команда показывает известные версии и число DDL-операторов, которые
+предстоит выполнить. Для новой базы в число DDL включено создание
+schema_migrations. Записи версий в эту таблицу в число DDL не входят.
+Для существующей базы используется read-only соединение. Для
+отсутствующей базы план строится по встроенным SQL-файлам без открытия
+SQLite. Тест сравнивает файл с состоянием до dry-run побайтово.
