@@ -9,6 +9,7 @@ import (
 
 	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/policy"
+	"example.org/auguard/internal/store"
 	"example.org/auguard/internal/tools"
 )
 
@@ -121,6 +122,10 @@ func approvalError(w http.ResponseWriter, err error) {
 		problem(w, 404, errApprovalNotFound.Error())
 	case errors.Is(err, errApprovalConflict):
 		problem(w, 409, errApprovalConflict.Error())
+	case errors.Is(err, store.ErrIdempotencyConflict):
+		problem(w, 409, store.ErrIdempotencyConflict.Error())
+	case errors.Is(err, store.ErrTargetNotFound):
+		problem(w, 409, store.ErrTargetNotFound.Error())
 	case errors.Is(err, errApprovalExpired):
 		problem(w, 410, errApprovalExpired.Error())
 	case errors.Is(err, errApprovalForbidden):
@@ -132,34 +137,35 @@ func approvalError(w http.ResponseWriter, err error) {
 	}
 }
 
-func (s *reviewState) createEndpoint(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
-	if !policy.CanRequestApproval(p, policy.MarkReviewed) {
-		problem(w, 403, "forbidden")
-		return
+func createEndpoint(s approvalRepository) protectedEndpoint {
+	return func(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
+		if !policy.CanRequestApproval(p, policy.MarkReviewed) {
+			problem(w, 403, "forbidden")
+			return
+		}
+		var input struct {
+			Tool      policy.Tool            `json:"tool"`
+			Arguments tools.MarkReviewedArgs `json:"arguments"`
+		}
+		if !decodeInput(w, r, &input) {
+			return
+		}
+		if input.Tool != policy.MarkReviewed {
+			problem(w, 422, "invalid_tool")
+			return
+		}
+		if _, err := input.Arguments.Digest(); err != nil {
+			problem(w, 422, "invalid_arguments")
+			return
+		}
+		entry, err := s.CreateApproval(r.Context(), requestID(r), p.ActorID, input.Tool, input.Arguments, approvalTTL)
+		if err != nil {
+			approvalError(w, err)
+			return
+		}
+		audit.approvalID = entry.ID
+		writeJSON(w, 201, entry)
 	}
-	var input struct {
-		Tool      policy.Tool            `json:"tool"`
-		Arguments tools.MarkReviewedArgs `json:"arguments"`
-	}
-	if !decodeInput(w, r, &input) {
-		return
-	}
-	if input.Tool != policy.MarkReviewed {
-		problem(w, 422, "invalid_tool")
-		return
-	}
-	digest, err := input.Arguments.Digest()
-	if err != nil {
-		problem(w, 422, "invalid_arguments")
-		return
-	}
-	entry, err := s.create(p, input.Tool, input.Arguments, digest)
-	if err != nil {
-		approvalError(w, err)
-		return
-	}
-	audit.approvalID = entry.ID
-	writeJSON(w, 201, entry)
 }
 
 func validApprovalID(id string) bool {
@@ -172,7 +178,7 @@ func validApprovalID(id string) bool {
 
 func approvalAction(
 	allowed func(authn.Principal) bool,
-	action func(string, authn.Principal) (approval, error),
+	action func(context.Context, string, string, string) (approval, error),
 ) protectedEndpoint {
 	return func(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
 		id := r.PathValue("id")
@@ -190,7 +196,7 @@ func approvalAction(
 		if !decodeInput(w, r, &struct{}{}) {
 			return
 		}
-		entry, err := action(id, p)
+		entry, err := action(r.Context(), requestID(r), id, p.ActorID)
 		if err != nil {
 			approvalError(w, err)
 			return
@@ -199,32 +205,64 @@ func approvalAction(
 	}
 }
 
-func (s *reviewState) markEndpoint(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
-	if !policy.CanRequestApproval(p, policy.MarkReviewed) {
-		problem(w, 403, "forbidden")
-		return
+func markEndpoint(s approvalRepository) protectedEndpoint {
+	return func(w http.ResponseWriter, r *http.Request, p authn.Principal, audit *auditEntry) {
+		if !policy.CanRequestApproval(p, policy.MarkReviewed) {
+			problem(w, 403, "forbidden")
+			return
+		}
+		var input struct {
+			ID        string                 `json:"approval_id"`
+			Arguments tools.MarkReviewedArgs `json:"arguments"`
+		}
+		if !decodeInput(w, r, &input) {
+			return
+		}
+		if !validApprovalID(input.ID) {
+			problem(w, 403, "forbidden")
+			return
+		}
+		audit.approvalID = input.ID
+		if _, err := input.Arguments.Digest(); err != nil {
+			problem(w, 422, "invalid_arguments")
+			return
+		}
+		key, ok := idempotencyKey(r)
+		if !ok {
+			problem(w, 400, "invalid_idempotency_key")
+			return
+		}
+		entry, err := s.ConsumeApproval(r.Context(), requestID(r), p.ActorID, input.ID, key, input.Arguments)
+		if err != nil {
+			approvalError(w, err)
+			return
+		}
+		if entry.Replayed {
+			w.Header().Set("Idempotency-Replayed", "true")
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		_, _ = w.Write(entry.JSON)
 	}
-	var input struct {
-		ID        string                 `json:"approval_id"`
-		Arguments tools.MarkReviewedArgs `json:"arguments"`
+}
+
+func idempotencyKey(r *http.Request) (string, bool) {
+	values := r.Header.Values("Idempotency-Key")
+	if len(values) == 0 {
+		return "", true
 	}
-	if !decodeInput(w, r, &input) {
-		return
+	if len(values) != 1 || len(values[0]) == 0 || len(values[0]) > 128 {
+		return "", false
 	}
-	if !validApprovalID(input.ID) {
-		problem(w, 403, "forbidden")
-		return
+	for _, c := range values[0] {
+		if c < 0x21 || c > 0x7e || c == ',' {
+			return "", false
+		}
 	}
-	audit.approvalID = input.ID
-	digest, err := input.Arguments.Digest()
-	if err != nil {
-		problem(w, 422, "invalid_arguments")
-		return
-	}
-	entry, err := s.mark(r.Context(), input.ID, p, policy.MarkReviewed, input.Arguments, digest)
-	if err != nil {
-		approvalError(w, err)
-		return
-	}
-	writeJSON(w, 200, entry)
+	return values[0], true
+}
+
+func requestID(r *http.Request) string {
+	id, _ := r.Context().Value(requestIDKey{}).(string)
+	return id
 }

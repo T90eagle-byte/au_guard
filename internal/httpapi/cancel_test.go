@@ -14,7 +14,7 @@ func TestLab09CancelApproval(t *testing.T) {
 		t.Run(string(initial), func(t *testing.T) {
 			s, logs := labServer()
 			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-			s.state.now = func() time.Time { return now }
+			testReviewState(s).now = func() time.Time { return now }
 			h := s.Handler()
 			entry := createApproval(t, h)
 			if initial == confirmed {
@@ -26,8 +26,8 @@ func TestLab09CancelApproval(t *testing.T) {
 			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil ||
 				result.ID != entry.ID || result.ActorID != entry.ActorID ||
 				result.Status != canceled || result.CanceledBy != "administrator" ||
-				result.Digest != entry.Digest || len(s.state.reviews) != 0 ||
-				s.state.approvals[entry.ID].Status != canceled {
+				result.Digest != entry.Digest || len(testReviewState(s).reviews) != 0 ||
+				testReviewState(s).approvals[entry.ID].Status != canceled {
 				t.Fatal("отмена вернула или сохранила некорректное состояние")
 			}
 			retry := labPost(h, cancelRoute(entry.ID), "{}", 3)
@@ -38,7 +38,7 @@ func TestLab09CancelApproval(t *testing.T) {
 			expectStatus(t, mark, 409)
 			now = entry.ExpiresAt.Add(time.Second)
 			expectStatus(t, labPost(h, reviewRoute, markInput(entry.ID, reviewArgs), 2), 409)
-			if s.state.approvals[entry.ID].Status != canceled || len(s.state.reviews) != 0 {
+			if testReviewState(s).approvals[entry.ID].Status != canceled || len(testReviewState(s).reviews) != 0 {
 				t.Fatal("отменённая заявка поменяла статус или добавила запись ReviewLog")
 			}
 			found := make(map[int]bool)
@@ -60,7 +60,7 @@ func TestLab09CancelApproval(t *testing.T) {
 				t.Fatal("в аудите отсутствуют успешно выполненная и повторная отмена")
 			}
 			t.Logf("Отмена %s: HTTP 200 canceled; повтор, подтверждение и исполнение: HTTP 409; ReviewLog: %d",
-				initial, len(s.state.reviews))
+				initial, len(testReviewState(s).reviews))
 		})
 	}
 }
@@ -83,7 +83,7 @@ func TestLab09CancelDenials(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := labServer()
 			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-			s.state.now = func() time.Time { return now }
+			testReviewState(s).now = func() time.Time { return now }
 			h := s.Handler()
 			entry := createApproval(t, h)
 			id := entry.ID
@@ -102,10 +102,10 @@ func TestLab09CancelDenials(t *testing.T) {
 					id = strings.Repeat("1", 32)
 				}
 			}
-			previous := len(s.state.reviews)
+			previous := len(testReviewState(s).reviews)
 			result := labPost(h, cancelRoute(id), tc.body, tc.role)
 			expectStatus(t, result, tc.status)
-			if s.state.approvals[entry.ID].Status != wantState || len(s.state.reviews) != previous {
+			if testReviewState(s).approvals[entry.ID].Status != wantState || len(testReviewState(s).reviews) != previous {
 				t.Fatal("отклонённая отмена изменила состояние или ReviewLog")
 			}
 			t.Logf("HTTP %d %s", result.Code, strings.TrimSpace(result.Body.String()))
@@ -131,7 +131,7 @@ func TestLab09CancelConcurrentMark(t *testing.T) {
 	}()
 	close(start)
 	cancelCode, markCode := <-cancelResult, <-markResult
-	state, reviews := s.state.approvals[entry.ID].Status, len(s.state.reviews)
+	state, reviews := testReviewState(s).approvals[entry.ID].Status, len(testReviewState(s).reviews)
 	switch {
 	case cancelCode == 200 && markCode == 409 && state == canceled && reviews == 0:
 	case cancelCode == 409 && markCode == 200 && state == consumed && reviews == 1:

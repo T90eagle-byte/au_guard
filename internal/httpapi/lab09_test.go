@@ -44,7 +44,7 @@ func labServer() (*Server, *bytes.Buffer) {
 		// с двумя разными ролями в middleware в обход проверок загрузчика.
 		labRecord("operator", authn.Administrator, 5),
 	}
-	s.state = newReviewState()
+	s.approvals = newReviewState()
 	return s, logs
 }
 
@@ -90,7 +90,7 @@ func TestLab09ApprovalCycleAndAudit(t *testing.T) {
 	entry := createApproval(t, h)
 	t.Logf("create: HTTP 201 status=%s actor=%s tool=%s", entry.Status, entry.ActorID, entry.Tool)
 	expectStatus(t, labPost(h, reviewRoute, markInput(entry.ID, reviewArgs), 2), 409)
-	if len(s.state.reviews) != 0 {
+	if len(testReviewState(s).reviews) != 0 {
 		t.Fatal("pending уже создал эффект")
 	}
 	confirm := labPost(h, confirmRoute(entry.ID), "{}", 3)
@@ -98,7 +98,7 @@ func TestLab09ApprovalCycleAndAudit(t *testing.T) {
 	var updated approval
 	if err := json.Unmarshal(confirm.Body.Bytes(), &updated); err != nil ||
 		updated.Status != confirmed || updated.ConfirmerID != "administrator" || updated.Digest != entry.Digest ||
-		len(s.state.reviews) != 0 {
+		len(testReviewState(s).reviews) != 0 {
 		t.Fatal("некорректное подтверждение или преждевременный эффект")
 	}
 	t.Logf("confirm: HTTP 200 status=%s confirmer=%s", updated.Status, updated.ConfirmerID)
@@ -108,10 +108,10 @@ func TestLab09ApprovalCycleAndAudit(t *testing.T) {
 	var review tools.ReviewEntry
 	if err := json.Unmarshal(result.Body.Bytes(), &review); err != nil ||
 		review != (tools.ReviewEntry{EventID: "evt-007", ActorID: "operator", ResolutionCode: "investigated", ApprovalID: entry.ID}) ||
-		len(s.state.reviews) != 1 || s.state.reviews[0] != review || s.state.approvals[entry.ID].Status != consumed {
+		len(testReviewState(s).reviews) != 1 || testReviewState(s).reviews[0] != review || testReviewState(s).approvals[entry.ID].Status != consumed {
 		t.Fatal("эффект или переход состояния некорректны")
 	}
-	t.Logf("execute: HTTP 200 actor=%s event=%s review_log=%d", review.ActorID, review.EventID, len(s.state.reviews))
+	t.Logf("execute: HTTP 200 actor=%s event=%s review_log=%d", review.ActorID, review.EventID, len(testReviewState(s).reviews))
 	repeat := labPost(h, reviewRoute, markInput(entry.ID, reviewArgs), 2)
 	expectStatus(t, repeat, 409)
 	for _, field := range []string{"request_id", "actor_id", "role", "tool", "outcome", "approval_id"} {
@@ -170,7 +170,7 @@ func TestLab09DenialsAndBinding(t *testing.T) {
 			}
 			result := labPost(h, strings.ReplaceAll(tc.path, "APPROVAL_ID", entry.ID), strings.ReplaceAll(tc.body, "APPROVAL_ID", entry.ID), tc.role)
 			expectStatus(t, result, tc.status)
-			if len(s.state.reviews) != 0 {
+			if len(testReviewState(s).reviews) != 0 {
 				t.Fatal("запрос с отказом изменил журнал review")
 			}
 			t.Logf("HTTP %d %s", result.Code, strings.TrimSpace(result.Body.String()))
@@ -181,11 +181,11 @@ func TestLab09DenialsAndBinding(t *testing.T) {
 		h := s.Handler()
 		entry := createApproval(t, h)
 		expectStatus(t, labPost(h, confirmRoute(entry.ID), "{}", 3), 200)
-		altered := s.state.approvals[entry.ID]
+		altered := testReviewState(s).approvals[entry.ID]
 		altered.Tool = policy.HashArtifact
-		s.state.approvals[entry.ID] = altered
+		testReviewState(s).approvals[entry.ID] = altered
 		expectStatus(t, labPost(h, reviewRoute, markInput(entry.ID, reviewArgs), 2), 403)
-		if len(s.state.reviews) != 0 {
+		if len(testReviewState(s).reviews) != 0 {
 			t.Fatal("чужой tool получил эффект")
 		}
 	})
@@ -196,7 +196,7 @@ func TestLab09TTL(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			s, _ := labServer()
 			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-			s.state.now = func() time.Time { return now }
+			testReviewState(s).now = func() time.Time { return now }
 			h := s.Handler()
 			entry := createApproval(t, h)
 			if entry.ExpiresAt.Sub(now) != 2*time.Minute {
@@ -209,7 +209,7 @@ func TestLab09TTL(t *testing.T) {
 			}
 			now = entry.ExpiresAt
 			expectStatus(t, labPost(h, path, body, role), 410)
-			if s.state.approvals[entry.ID].Status != expired || len(s.state.reviews) != 0 {
+			if testReviewState(s).approvals[entry.ID].Status != expired || len(testReviewState(s).reviews) != 0 {
 				t.Fatal("истёкшая заявка осталась активной")
 			}
 			now = now.Add(-time.Second)
@@ -241,9 +241,9 @@ func TestLab09ConcurrentMark(t *testing.T) {
 	for range 2 {
 		counts[<-outcomes]++
 	}
-	if counts[200] != 1 || counts[409] != 1 || len(s.state.reviews) != 1 ||
-		s.state.approvals[entry.ID].Status != consumed {
-		t.Fatalf("HTTP: %v, review_log: %d", counts, len(s.state.reviews))
+	if counts[200] != 1 || counts[409] != 1 || len(testReviewState(s).reviews) != 1 ||
+		testReviewState(s).approvals[entry.ID].Status != consumed {
+		t.Fatalf("HTTP: %v, review_log: %d", counts, len(testReviewState(s).reviews))
 	}
 	t.Log("Один HTTP 200, один HTTP 409, одна запись ReviewLog")
 }

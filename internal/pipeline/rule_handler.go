@@ -20,18 +20,7 @@ func (RuleHandler) Handle(
 		return events.Decision{}, fmt.Errorf("handle event: %w", err)
 	}
 
-	decision := events.Decision{
-		EventID: e.ID,
-		Action:  "observe",
-		Reason:  "low_severity",
-	}
-
-	if e.Severity >= 7 {
-		decision.Action = "review"
-		decision.Reason = "high_severity"
-	}
-
-	return decision, nil
+	return events.Rule(e), nil
 }
 
 var _ EventHandler = RuleHandler{}

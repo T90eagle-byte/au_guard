@@ -18,6 +18,7 @@ import (
 	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/events"
 	"example.org/auguard/internal/policy"
+	"example.org/auguard/internal/store"
 )
 
 const maxBody = 1 << 20
@@ -28,10 +29,11 @@ type Ingestor interface {
 type Readiness interface{ Ping(context.Context) error }
 
 type Server struct {
+	Store     *store.Store
 	Tokens    []authn.TokenRecord
 	Artifacts ArtifactReader
 	Hasher    ArtifactHasher
-	state     *reviewState
+	approvals approvalRepository
 	Ingestor  Ingestor
 	Readiness Readiness
 	Logger    *slog.Logger
@@ -103,10 +105,6 @@ func (s *Server) Handler() http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	state := s.state
-	if state == nil {
-		state = newReviewState()
-	}
 	protect := func(path string, tool policy.Tool, endpoint protectedEndpoint) {
 		register(path, "POST", protected(s.Tokens, logger, tool, endpoint).ServeHTTP)
 	}
@@ -119,10 +117,18 @@ func (s *Server) Handler() http.Handler {
 	})
 	protect("/v1/tools/read_artifact", policy.ReadArtifact, s.artifactEndpoint(policy.ReadArtifact))
 	protect("/v1/tools/hash_artifact", policy.HashArtifact, s.artifactEndpoint(policy.HashArtifact))
-	protect("/v1/approvals", policy.MarkReviewed, state.createEndpoint)
-	protect("/v1/approvals/{id}/confirm", policy.MarkReviewed, approvalAction(policy.CanConfirm, state.confirm))
-	protect("/v1/approvals/{id}/cancel", policy.MarkReviewed, approvalAction(policy.CanCancel, state.cancel))
-	protect("/v1/tools/mark_reviewed", policy.MarkReviewed, state.markEndpoint)
+	var approvals approvalRepository
+	if s.Store != nil {
+		approvals = s.Store
+	} else {
+		approvals = s.approvals
+	}
+	if approvals != nil {
+		protect("/v1/approvals", policy.MarkReviewed, createEndpoint(approvals))
+		protect("/v1/approvals/{id}/confirm", policy.MarkReviewed, approvalAction(policy.CanConfirm, approvals.ConfirmApproval))
+		protect("/v1/approvals/{id}/cancel", policy.MarkReviewed, approvalAction(policy.CanCancel, approvals.CancelApproval))
+		protect("/v1/tools/mark_reviewed", policy.MarkReviewed, markEndpoint(approvals))
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "not_found") })
 	var handler http.Handler = mux
 	if s.RateLimit > 0 && s.RateWindow > 0 {
@@ -178,6 +184,21 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 	if err != nil || r.Context().Err() != nil {
 		problem(w, 500, "processing_failed")
 		return
+	}
+	if s.Store != nil {
+		p, ok := authn.FromContext(r.Context())
+		if !ok {
+			problem(w, 401, "unauthenticated")
+			return
+		}
+		if err := s.Store.RecordEvent(r.Context(), requestID(r), p.ActorID, ev, decision); err != nil {
+			if errors.Is(err, store.ErrDuplicateEvent) {
+				problem(w, 409, "duplicate_event")
+			} else {
+				problem(w, 500, "storage_error")
+			}
+			return
+		}
 	}
 	writeJSON(w, 200, decision)
 }
@@ -236,7 +257,9 @@ func withRequestIDSource(next http.Handler, logger *slog.Logger, random func([]b
 		}
 		id := hex.EncodeToString(idBytes[:])
 		w.Header().Set("X-Request-ID", id)
-		r = r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id))
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		r = r.WithContext(context.WithValue(ctx, requestIDKey{}, id))
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
 		if sw.status == 0 {
