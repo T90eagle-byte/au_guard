@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 export GOTOOLCHAIN=local
 export GOPROXY=off
+export CGO_ENABLED=1
 export GOENV=off
 export GOWORK=off
 export GOFLAGS=
@@ -38,6 +39,6 @@ mkdir -p bin
 go vet ./...
 go test ./...
 echo "=== Race Detector: all packages ==="
-CGO_ENABLED=1 go test -race ./...
+go test -race ./...
 go build -o "$GOCACHE/au-guard" ./cmd/au-guard
 

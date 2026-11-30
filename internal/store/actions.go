@@ -117,7 +117,17 @@ func (s *Store) execute(ctx context.Context, requestID, target string, req Actio
 	}
 	now := s.now()
 	if err := consume(ctx, tx, req, target, now); err != nil {
-		return ActionResult{}, commitExpiry(tx, err)
+		if errors.Is(err, ErrApprovalForbidden) || errors.Is(err, ErrApprovalConflict) || errors.Is(err, ErrApprovalExpired) {
+			// До apply транзакция может содержать только перевод в expired.
+			// В запись отказа не попадают аргументы, digest и входное имя инструмента.
+			if auditErr := recordAudit(ctx, tx, requestID, req.ActorID, "approval_consume", req.ApprovalID, "deny", "", stamp(now)); auditErr != nil {
+				return ActionResult{}, auditErr
+			}
+			if commitErr := tx.Commit(); commitErr != nil {
+				return ActionResult{}, commitErr
+			}
+		}
+		return ActionResult{}, err
 	}
 	data, err := apply(ctx, tx)
 	if err != nil {

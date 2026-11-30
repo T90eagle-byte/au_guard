@@ -1,0 +1,39 @@
+=== go test -count=1 ./... ===
+ok  	example.org/auguard/cmd/au-guard	0.068s
+ok  	example.org/auguard/internal/authn	0.009s
+ok  	example.org/auguard/internal/cli	5.223s
+ok  	example.org/auguard/internal/config	0.005s
+ok  	example.org/auguard/internal/events	0.004s
+ok  	example.org/auguard/internal/httpapi	0.536s
+ok  	example.org/auguard/internal/pipeline	0.112s
+ok  	example.org/auguard/internal/policy	0.006s
+ok  	example.org/auguard/internal/providers	0.004s
+ok  	example.org/auguard/internal/store	0.048s
+ok  	example.org/auguard/internal/tools	0.093s
+=== CGO_ENABLED=1 go test -race -count=1 ./... ===
+ok  	example.org/auguard/cmd/au-guard	1.108s
+ok  	example.org/auguard/internal/authn	1.080s
+ok  	example.org/auguard/internal/cli	6.261s
+ok  	example.org/auguard/internal/config	1.020s
+ok  	example.org/auguard/internal/events	1.017s
+ok  	example.org/auguard/internal/httpapi	1.642s
+ok  	example.org/auguard/internal/pipeline	1.247s
+ok  	example.org/auguard/internal/policy	1.025s
+ok  	example.org/auguard/internal/providers	1.066s
+ok  	example.org/auguard/internal/store	1.082s
+ok  	example.org/auguard/internal/tools	1.181s
+=== go vet ./... ===
+go vet: OK
+=== go test -coverprofile=coverage.out ./... ===
+ok  	example.org/auguard/cmd/au-guard	0.053s	coverage: 67.9% of statements
+ok  	example.org/auguard/internal/authn	0.024s	coverage: 86.1% of statements
+ok  	example.org/auguard/internal/cli	5.221s	coverage: 58.2% of statements
+ok  	example.org/auguard/internal/config	0.025s	coverage: 100.0% of statements
+ok  	example.org/auguard/internal/events	0.007s	coverage: 82.8% of statements
+ok  	example.org/auguard/internal/httpapi	0.538s	coverage: 87.0% of statements
+ok  	example.org/auguard/internal/pipeline	0.110s	coverage: 94.4% of statements
+ok  	example.org/auguard/internal/policy	0.008s	coverage: 100.0% of statements
+ok  	example.org/auguard/internal/providers	0.005s	coverage: 100.0% of statements
+ok  	example.org/auguard/internal/store	0.057s	coverage: 74.7% of statements
+ok  	example.org/auguard/internal/tools	0.092s	coverage: 79.9% of statements
+total:								(statements)			79.5%
