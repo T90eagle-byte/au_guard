@@ -40,7 +40,7 @@ func TestBearerMiddleware(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			previous := calls
-			r := httptest.NewRequest("POST", "/", nil)
+			r := httptest.NewRequest("POST", "/", strings.NewReader(`{"role":"administrator"}`))
 			for _, value := range tc.values {
 				r.Header.Add("Authorization", value)
 			}
@@ -53,6 +53,10 @@ func TestBearerMiddleware(t *testing.T) {
 			if tc.status == 401 && (calls != previous || strings.TrimSpace(w.Body.String()) != "{\"error\":\"unauthenticated\"}") {
 				t.Fatal("неожиданный ответ или вызов обработчика")
 			}
+			if tc.status == 204 && calls != previous+1 {
+				t.Fatal("валидный запрос не дошёл до обработчика")
+			}
+			t.Logf("HTTP %d; downstream calls=%d", w.Code, calls-previous)
 		})
 	}
 }
