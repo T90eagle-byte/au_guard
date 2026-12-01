@@ -1,0 +1,7 @@
+Default: API /debug/pprof/ = 404; port 6060 closed
+Enabled: API /debug/pprof/ = 404; 127.0.0.1:6060 index/heap/CPU = 200
+{"msg": "pipeline_start", "request_id": "1d34df522c24741f7bc4dada11b76ab9", "run_id": "1f6f31de2333f476646eeff0d00df064"}
+{"msg": "pipeline_finish", "request_id": "1d34df522c24741f7bc4dada11b76ab9", "run_id": "1f6f31de2333f476646eeff0d00df064"}
+{"msg": "HTTP-запрос", "request_id": "493efcd0d8787d204ad79f6b07788e49", "status": 403, "category": "denied"}
+HTTP 200 and 403 verified; fixture message, credentials and Authorization absent from stderr
+Both listeners closed after one SIGTERM

@@ -1,0 +1,26 @@
+Baseline commit: ad6d3a27cf90eca92ed7ca2e896fb5be1d79b822
+go version go1.26.7-X:nodwarf5 linux/amd64
+=== go test -count=1 ./... ===
+ok  	example.org/auguard/cmd/au-guard	0.060s
+ok  	example.org/auguard/internal/authn	0.016s
+ok  	example.org/auguard/internal/cli	5.217s
+ok  	example.org/auguard/internal/config	0.004s
+ok  	example.org/auguard/internal/events	0.005s
+ok  	example.org/auguard/internal/httpapi	0.531s
+ok  	example.org/auguard/internal/pipeline	0.110s
+ok  	example.org/auguard/internal/policy	0.008s
+ok  	example.org/auguard/internal/providers	0.004s
+ok  	example.org/auguard/internal/store	0.051s
+ok  	example.org/auguard/internal/tools	0.090s
+=== CGO_ENABLED=1 go test -race -count=1 ./... ===
+ok  	example.org/auguard/cmd/au-guard	1.125s
+ok  	example.org/auguard/internal/authn	1.033s
+ok  	example.org/auguard/internal/cli	6.274s
+ok  	example.org/auguard/internal/config	1.020s
+ok  	example.org/auguard/internal/events	1.015s
+ok  	example.org/auguard/internal/httpapi	1.651s
+ok  	example.org/auguard/internal/pipeline	1.180s
+ok  	example.org/auguard/internal/policy	1.024s
+ok  	example.org/auguard/internal/providers	1.018s
+ok  	example.org/auguard/internal/store	1.087s
+ok  	example.org/auguard/internal/tools	1.141s

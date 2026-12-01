@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"event_id\":\"evt-1\",\"resolution_code\":\"investigated\"}")

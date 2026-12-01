@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -17,8 +16,10 @@ import (
 
 	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/events"
+	"example.org/auguard/internal/observe"
 	"example.org/auguard/internal/policy"
 	"example.org/auguard/internal/store"
+	"example.org/auguard/internal/strictjson"
 )
 
 const maxBody = 1 << 20
@@ -44,8 +45,8 @@ type Server struct {
 
 var (
 	errTooLarge = errors.New("превышен размер тела")
-	errBadJSON  = errors.New("некорректный JSON")
-	errOneValue = errors.New("требуется один объект")
+	errBadJSON  = strictjson.ErrInvalid
+	errOneValue = strictjson.ErrTrailing
 )
 
 func decodeEvent(raw []byte, max int) (events.Event, error) {
@@ -53,29 +54,13 @@ func decodeEvent(raw []byte, max int) (events.Event, error) {
 	if len(raw) > max {
 		return ev, errTooLarge
 	}
-	if err := decodeObject(raw, &ev); err != nil {
+	if err := strictjson.DecodeObject(raw, &ev); err != nil {
 		return events.Event{}, err
 	}
 	if err := ev.Validate(); err != nil {
 		return events.Event{}, err
 	}
 	return ev, nil
-}
-
-func decodeObject(raw []byte, dst any) error {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return errBadJSON
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(dst); err != nil {
-		return errBadJSON
-	}
-	if err := d.Decode(new(any)); err != io.EOF {
-		return errOneValue
-	}
-	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -113,7 +98,7 @@ func (s *Server) Handler() http.Handler {
 			problem(w, 403, "forbidden")
 			return
 		}
-		s.ingest(w, r)
+		s.ingest(w, r, logger)
 	})
 	protect("/v1/tools/read_artifact", policy.ReadArtifact, s.artifactEndpoint(policy.ReadArtifact))
 	protect("/v1/tools/hash_artifact", policy.HashArtifact, s.artifactEndpoint(policy.HashArtifact))
@@ -157,7 +142,7 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 503, map[string]string{"status": "not_ready"})
 }
 
-func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
+func (s *Server) ingest(w http.ResponseWriter, r *http.Request, logger *slog.Logger) {
 	raw, ok := readJSONBody(w, r)
 	if !ok {
 		return
@@ -180,8 +165,11 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		problem(w, 500, "processing_failed")
 		return
 	}
-	decision, err := s.Ingestor.Ingest(r.Context(), ev)
-	if err != nil || r.Context().Err() != nil {
+	ctx, runLog := observe.StartRun(r.Context(), logger, requestID(r))
+	w.Header().Set("X-Run-ID", observe.RunID(ctx))
+	decision, err := s.Ingestor.Ingest(ctx, ev)
+	if err != nil || ctx.Err() != nil {
+		runLog.Warn("pipeline_failure", "category", pipelineCategory(ctx, err, "internal"))
 		problem(w, 500, "processing_failed")
 		return
 	}
@@ -191,16 +179,26 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 			problem(w, 401, "unauthenticated")
 			return
 		}
-		if err := s.Store.RecordEvent(r.Context(), requestID(r), p.ActorID, ev, decision); err != nil {
+		if err := s.Store.RecordEvent(ctx, requestID(r), p.ActorID, ev, decision); err != nil {
 			if errors.Is(err, store.ErrDuplicateEvent) {
+				runLog.Warn("pipeline_failure", "category", "denied")
 				problem(w, 409, "duplicate_event")
 			} else {
+				runLog.Warn("pipeline_failure", "category", pipelineCategory(ctx, err, "db_unavailable"))
 				problem(w, 500, "storage_error")
 			}
 			return
 		}
 	}
+	runLog.Info("pipeline_finish")
 	writeJSON(w, 200, decision)
+}
+
+func pipelineCategory(ctx context.Context, err error, fallback string) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return fallback
 }
 
 func readJSONBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
@@ -270,8 +268,27 @@ func withRequestIDSource(next http.Handler, logger *slog.Logger, random func([]b
 		case "/healthz", "/readyz", "/v1/events", "/v1/tools/read_artifact", "/v1/tools/hash_artifact", "/v1/tools/mark_reviewed", "/v1/approvals", "/v1/approvals/{id}/confirm", "/v1/approvals/{id}/cancel":
 			route = r.Pattern
 		}
-		logger.Info("HTTP-запрос", "request_id", id, "route", route, "status", sw.status, "duration_ms", time.Since(start).Milliseconds())
+		requestLog := logger.With("request_id", id, "route", route, "status", sw.status, "duration_ms", time.Since(start).Milliseconds())
+		if category := requestCategory(route, sw.status); category != "" {
+			requestLog = requestLog.With("category", category)
+		}
+		requestLog.Info("HTTP-запрос")
 	})
+}
+
+func requestCategory(route string, status int) string {
+	switch {
+	case status == 400 || status == 413 || status == 415 || status == 422:
+		return "bad_json"
+	case status >= 400 && status < 500:
+		return "denied"
+	case route == "/readyz" && status == 503:
+		return "db_unavailable"
+	case status >= 500:
+		return "internal"
+	default:
+		return ""
+	}
 }
 
 // Ограничение общее для процесса и не хранит адреса клиентов.

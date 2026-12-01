@@ -1,0 +1,33 @@
+=== seed corpus ===
+ok  	example.org/auguard/internal/httpapi	0.010s
+ok  	example.org/auguard/internal/tools	0.008s
+=== go test -count=1 ./... ===
+ok  	example.org/auguard/cmd/au-guard	0.024s
+ok  	example.org/auguard/internal/authn	0.016s
+ok  	example.org/auguard/internal/cli	5.225s
+ok  	example.org/auguard/internal/config	0.010s
+ok  	example.org/auguard/internal/events	0.006s
+ok  	example.org/auguard/internal/httpapi	0.899s
+?   	example.org/auguard/internal/observe	[no test files]
+ok  	example.org/auguard/internal/pipeline	0.109s
+ok  	example.org/auguard/internal/policy	0.007s
+ok  	example.org/auguard/internal/providers	0.004s
+ok  	example.org/auguard/internal/store	0.053s
+?   	example.org/auguard/internal/strictjson	[no test files]
+ok  	example.org/auguard/internal/tools	0.098s
+=== go test -race -count=1 ./... ===
+ok  	example.org/auguard/cmd/au-guard	1.092s
+ok  	example.org/auguard/internal/authn	1.041s
+ok  	example.org/auguard/internal/cli	6.312s
+ok  	example.org/auguard/internal/config	1.018s
+ok  	example.org/auguard/internal/events	1.015s
+ok  	example.org/auguard/internal/httpapi	1.776s
+?   	example.org/auguard/internal/observe	[no test files]
+ok  	example.org/auguard/internal/pipeline	1.192s
+ok  	example.org/auguard/internal/policy	1.016s
+ok  	example.org/auguard/internal/providers	1.363s
+ok  	example.org/auguard/internal/store	1.090s
+?   	example.org/auguard/internal/strictjson	[no test files]
+ok  	example.org/auguard/internal/tools	1.139s
+=== go vet ./... ===
+go vet: OK

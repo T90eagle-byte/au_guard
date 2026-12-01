@@ -1,0 +1,31 @@
+=== RUN   TestLab12ObservationPrivacy
+    observe_test.go:103: HTTP 200: X-Request-ID and X-Run-ID match pipeline_start and pipeline_finish
+    observe_test.go:104: HTTP 403 denied and HTTP 400 bad_json: request_id present; no run; no event message or credentials in logs
+--- PASS: TestLab12ObservationPrivacy (0.00s)
+PASS
+ok  	example.org/auguard/internal/httpapi	0.010s
+=== RUN   TestLab12DebugIsolation
+=== RUN   TestLab12DebugIsolation/api
+    debug_test.go:41: api: HTTP 404
+=== RUN   TestLab12DebugIsolation/default_mux
+    debug_test.go:41: default_mux: HTTP 404
+=== RUN   TestLab12DebugIsolation/private_mux
+    debug_test.go:41: private_mux: HTTP 200
+=== RUN   TestLab12DebugIsolation/heap
+    debug_test.go:41: heap: HTTP 200
+=== RUN   TestLab12DebugIsolation/cpu_duration_limit
+    debug_test.go:41: cpu_duration_limit: HTTP 400
+--- PASS: TestLab12DebugIsolation (0.00s)
+    --- PASS: TestLab12DebugIsolation/api (0.00s)
+    --- PASS: TestLab12DebugIsolation/default_mux (0.00s)
+    --- PASS: TestLab12DebugIsolation/private_mux (0.00s)
+    --- PASS: TestLab12DebugIsolation/heap (0.00s)
+    --- PASS: TestLab12DebugIsolation/cpu_duration_limit (0.00s)
+=== RUN   TestLab12DebugFlagRejectsNonLocal
+    debug_test.go:54: external, wildcard, other port and IPv6 debug addresses rejected before listening
+--- PASS: TestLab12DebugFlagRejectsNonLocal (0.00s)
+=== RUN   TestLab12DualShutdown
+    debug_test.go:100: both loopback listeners closed after one bounded shutdown
+--- PASS: TestLab12DualShutdown (0.00s)
+PASS
+ok  	example.org/auguard/internal/cli	0.014s

@@ -1,0 +1,2 @@
+before: median 2548 ns/op; 1120 B/op; 14 allocs/op; n=5
+after: median 2686 ns/op; 1104 B/op; 13 allocs/op; n=5

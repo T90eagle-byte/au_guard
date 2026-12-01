@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/policy"
 	"example.org/auguard/internal/store"
+	"example.org/auguard/internal/strictjson"
 	"example.org/auguard/internal/tools"
 )
 
@@ -57,7 +59,7 @@ func decodeInput(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if !ok {
 		return false
 	}
-	if err := decodeObject(raw, dst); err != nil {
+	if err := strictjson.DecodeObject(raw, dst); err != nil {
 		code := "bad_json"
 		if errors.Is(err, errOneValue) {
 			code = "one_value_required"
@@ -144,8 +146,8 @@ func createEndpoint(s approvalRepository) protectedEndpoint {
 			return
 		}
 		var input struct {
-			Tool      policy.Tool            `json:"tool"`
-			Arguments tools.MarkReviewedArgs `json:"arguments"`
+			Tool      policy.Tool     `json:"tool"`
+			Arguments json.RawMessage `json:"arguments"`
 		}
 		if !decodeInput(w, r, &input) {
 			return
@@ -154,11 +156,11 @@ func createEndpoint(s approvalRepository) protectedEndpoint {
 			problem(w, 422, "invalid_tool")
 			return
 		}
-		if _, err := input.Arguments.Digest(); err != nil {
-			problem(w, 422, "invalid_arguments")
+		args, ok := readReviewArgs(w, input.Arguments)
+		if !ok {
 			return
 		}
-		entry, err := s.CreateApproval(r.Context(), requestID(r), p.ActorID, input.Tool, input.Arguments, approvalTTL)
+		entry, err := s.CreateApproval(r.Context(), requestID(r), p.ActorID, input.Tool, args, approvalTTL)
 		if err != nil {
 			approvalError(w, err)
 			return
@@ -166,6 +168,19 @@ func createEndpoint(s approvalRepository) protectedEndpoint {
 		audit.approvalID = entry.ID
 		writeJSON(w, 201, entry)
 	}
+}
+
+func readReviewArgs(w http.ResponseWriter, raw []byte) (tools.MarkReviewedArgs, bool) {
+	args, err := tools.DecodeMarkReviewedArgs(raw)
+	if err == nil {
+		return args, true
+	}
+	if errors.Is(err, tools.ErrInvalidReviewArgs) {
+		problem(w, 422, "invalid_arguments")
+	} else {
+		problem(w, 400, "bad_json")
+	}
+	return tools.MarkReviewedArgs{}, false
 }
 
 func validApprovalID(id string) bool {
@@ -212,8 +227,8 @@ func markEndpoint(s approvalRepository) protectedEndpoint {
 			return
 		}
 		var input struct {
-			ID        string                 `json:"approval_id"`
-			Arguments tools.MarkReviewedArgs `json:"arguments"`
+			ID        string          `json:"approval_id"`
+			Arguments json.RawMessage `json:"arguments"`
 		}
 		if !decodeInput(w, r, &input) {
 			return
@@ -223,8 +238,8 @@ func markEndpoint(s approvalRepository) protectedEndpoint {
 			return
 		}
 		audit.approvalID = input.ID
-		if _, err := input.Arguments.Digest(); err != nil {
-			problem(w, 422, "invalid_arguments")
+		args, ok := readReviewArgs(w, input.Arguments)
+		if !ok {
 			return
 		}
 		key, ok := idempotencyKey(r)
@@ -232,7 +247,7 @@ func markEndpoint(s approvalRepository) protectedEndpoint {
 			problem(w, 400, "invalid_idempotency_key")
 			return
 		}
-		entry, err := s.ConsumeApproval(r.Context(), requestID(r), p.ActorID, input.ID, key, input.Arguments)
+		entry, err := s.ConsumeApproval(r.Context(), requestID(r), p.ActorID, input.ID, key, args)
 		if err != nil {
 			approvalError(w, err)
 			return

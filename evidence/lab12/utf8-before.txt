@@ -1,0 +1,6 @@
+--- FAIL: FuzzEventDecode (0.00s)
+    --- FAIL: FuzzEventDecode/invalid-utf8 (0.00s)
+        json_fuzz_test.go:18: event accepted input outside the JSON or size contract
+FAIL
+FAIL	example.org/auguard/internal/httpapi	0.009s
+FAIL

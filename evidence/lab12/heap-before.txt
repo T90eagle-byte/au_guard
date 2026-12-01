@@ -1,0 +1,26 @@
+File: httpapi.test
+Build ID: a63895a06edf7dd6e49d8faf8723d65b8f8517cb
+Type: alloc_space
+Time: 2026-12-01 11:00:04 MSK
+Showing nodes accounting for 502.66MB, 99.90% of 503.16MB total
+Dropped 4 nodes (cum <= 2.52MB)
+      flat  flat%   sum%        cum   cum%
+  222.61MB 44.24% 44.24%   222.61MB 44.24%  encoding/json.(*Decoder).refill
+  143.04MB 28.43% 72.67%   143.04MB 28.43%  encoding/json.NewDecoder (inline)
+   46.50MB  9.24% 81.91%   502.66MB 99.90%  example.org/auguard/internal/httpapi.decodeEvent
+      27MB  5.37% 87.28%       27MB  5.37%  bytes.NewReader (inline)
+      24MB  4.77% 92.05%    41.50MB  8.25%  encoding/json.(*decodeState).object
+   17.50MB  3.48% 95.53%    17.50MB  3.48%  encoding/json.(*decodeState).literalStore
+      10MB  1.99% 97.52%       10MB  1.99%  encoding/json.(*scanner).pushParseState
+       8MB  1.59% 99.11%   452.15MB 89.86%  example.org/auguard/internal/httpapi.decodeObject
+       4MB  0.79% 99.90%        4MB  0.79%  strings.genSplit
+         0     0% 99.90%   274.11MB 54.48%  encoding/json.(*Decoder).Decode
+         0     0% 99.90%   232.61MB 46.23%  encoding/json.(*Decoder).readValue
+         0     0% 99.90%    41.50MB  8.25%  encoding/json.(*decodeState).unmarshal
+         0     0% 99.90%    41.50MB  8.25%  encoding/json.(*decodeState).value
+         0     0% 99.90%       10MB  1.99%  encoding/json.stateBeginValue
+         0     0% 99.90%        4MB  0.79%  example.org/auguard/internal/events.Event.Validate
+         0     0% 99.90%   502.66MB 99.90%  example.org/auguard/internal/httpapi.BenchmarkDecodeEvent
+         0     0% 99.90%        4MB  0.79%  strings.Split (inline)
+         0     0% 99.90%   502.66MB 99.90%  testing.(*B).run1.func1
+         0     0% 99.90%   502.66MB 99.90%  testing.(*B).runN

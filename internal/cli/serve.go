@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"example.org/auguard/internal/authn"
 	"example.org/auguard/internal/events"
 	"example.org/auguard/internal/httpapi"
+	"example.org/auguard/internal/observe"
 	"example.org/auguard/internal/pipeline"
 	"example.org/auguard/internal/store"
 	"example.org/auguard/internal/tools"
@@ -42,6 +42,7 @@ func runServe(ctx context.Context, args []string, out, errOut io.Writer) int {
 	tokensPath := fs.String("tokens-file", "", "абсолютный путь к локальной конфигурации токенов (обязателен)")
 	artifactDir := fs.String("artifact-root", "testdata/artifacts", "корневой каталог артефактов")
 	dbPath := fs.String("db", "var/state.db", "файл состояния SQLite")
+	debugAddr := fs.String("debug-addr", "", "отдельный pprof на 127.0.0.1:6060")
 	parseErr := fs.Parse(args)
 	if errors.Is(parseErr, flag.ErrHelp) {
 		fs.SetOutput(out)
@@ -51,6 +52,10 @@ func runServe(ctx context.Context, args []string, out, errOut io.Writer) int {
 	if parseErr != nil || fs.NArg() != 0 || *limit < 1 || *window <= 0 ||
 		!filepath.IsAbs(*tokensPath) || *artifactDir == "" || *dbPath == "" {
 		fmt.Fprintln(errOut, "Ошибка параметров сервера")
+		return 2
+	}
+	if *debugAddr != "" && (*debugAddr != allowedDebugAddr || *addr == *debugAddr) {
+		fmt.Fprintln(errOut, "Диагностика принимает только отдельный адрес 127.0.0.1:6060")
 		return 2
 	}
 	host, port, err := net.SplitHostPort(*addr)
@@ -103,7 +108,7 @@ func runServe(ctx context.Context, args []string, out, errOut io.Writer) int {
 	}
 	core := &apiCore{handler: pipeline.RuleHandler{}, store: db}
 	api := &httpapi.Server{
-		Store: db, Ingestor: core, Readiness: core, Logger: slog.New(slog.NewJSONHandler(errOut, nil)),
+		Store: db, Ingestor: core, Readiness: core, Logger: observe.NewJSONLogger(errOut),
 		RateLimit: *limit, RateWindow: *window, Tokens: records, Artifacts: reader, Hasher: hasher,
 	}
 	srv := &http.Server{Addr: *addr, Handler: api.Handler(), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10, BaseContext: func(net.Listener) context.Context { return ctx }}
@@ -112,8 +117,25 @@ func runServe(ctx context.Context, args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "Не удалось открыть адрес сервера")
 		return 4
 	}
+	defer listener.Close()
+	var additional []httpService
+	if *debugAddr != "" {
+		debugListener, err := net.Listen("tcp", *debugAddr)
+		if err != nil {
+			fmt.Fprintln(errOut, "Не удалось открыть диагностический адрес")
+			return 4
+		}
+		defer debugListener.Close()
+		debug := &http.Server{
+			Handler: debugHandler(), ReadHeaderTimeout: time.Second, ReadTimeout: 2 * time.Second,
+			WriteTimeout: 8 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8 << 10,
+			BaseContext: func(net.Listener) context.Context { return ctx },
+		}
+		additional = append(additional, httpService{debug, debugListener})
+		fmt.Fprintf(out, "Диагностика слушает %s\n", debugListener.Addr())
+	}
 	fmt.Fprintf(out, "Сервер слушает %s\n", listener.Addr())
-	return serveHTTP(ctx, srv, listener, errOut, 5*time.Second)
+	return serveHTTP(ctx, srv, listener, errOut, 5*time.Second, additional...)
 }
 
 func insideArtifactRoot(root, state string) bool {
@@ -121,30 +143,54 @@ func insideArtifactRoot(root, state string) bool {
 	return err != nil || filepath.IsLocal(relative)
 }
 
-func serveHTTP(ctx context.Context, srv *http.Server, listener net.Listener, errOut io.Writer, timeout time.Duration) int {
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(listener) }()
+type httpService struct {
+	server   *http.Server
+	listener net.Listener
+}
+
+func serveHTTP(ctx context.Context, srv *http.Server, listener net.Listener, errOut io.Writer, timeout time.Duration, additional ...httpService) int {
+	services := append([]httpService{{srv, listener}}, additional...)
+	done := make(chan error, len(services))
+	for _, service := range services {
+		go func() { done <- service.server.Serve(service.listener) }()
+	}
+	pending := len(services)
+	var serveFailed bool
 	select {
 	case err := <-done:
-		if !errors.Is(err, http.ErrServerClosed) {
-			fmt.Fprintln(errOut, "Ошибка HTTP-сервера")
-			return 4
-		}
-		return 0
+		pending--
+		serveFailed = err != nil && !errors.Is(err, http.ErrServerClosed)
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil {
-			_ = srv.Close()
-			<-done
-			fmt.Fprintln(errOut, "Истекло время остановки сервера")
-			return 4
-		}
-		if err := <-done; err != nil && !errors.Is(err, http.ErrServerClosed) {
-			fmt.Fprintln(errOut, "Ошибка HTTP-сервера")
-			return 4
-		}
-		fmt.Fprintln(errOut, "Сервер остановлен")
-		return 0
 	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	stopped := make(chan error, len(services))
+	for _, service := range services {
+		go func() {
+			err := service.server.Shutdown(shutdownCtx)
+			if err != nil {
+				_ = service.server.Close()
+			}
+			stopped <- err
+		}()
+	}
+	var shutdownFailed bool
+	for range services {
+		shutdownFailed = (<-stopped != nil) || shutdownFailed
+	}
+	for range pending {
+		err := <-done
+		serveFailed = (err != nil && !errors.Is(err, http.ErrServerClosed)) || serveFailed
+	}
+	if shutdownFailed {
+		fmt.Fprintln(errOut, "Истекло время остановки сервера")
+		return 4
+	}
+	if serveFailed {
+		fmt.Fprintln(errOut, "Ошибка HTTP-сервера")
+		return 4
+	}
+	fmt.Fprintln(errOut, "Сервер остановлен")
+	return 0
 }

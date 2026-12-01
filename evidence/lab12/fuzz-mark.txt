@@ -1,0 +1,10 @@
+fuzz: elapsed: 0s, gathering baseline coverage: 0/7 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 7/7 completed, now fuzzing with 2 workers
+fuzz: elapsed: 3s, execs: 159454 (53138/sec), new interesting: 72 (total: 79)
+fuzz: elapsed: 6s, execs: 249875 (30136/sec), new interesting: 87 (total: 94)
+fuzz: elapsed: 9s, execs: 340779 (26788/sec), new interesting: 102 (total: 109)
+fuzz: elapsed: 12s, execs: 340779 (0/sec), new interesting: 102 (total: 109)
+fuzz: elapsed: 15s, execs: 340779 (0/sec), new interesting: 102 (total: 109)
+fuzz: elapsed: 17s, execs: 340779 (0/sec), new interesting: 102 (total: 109)
+PASS
+ok  	example.org/auguard/internal/tools	16.754s

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"id\":\"evt-1\",\"kind\":\"auth\",\"severity\":1,\"message\":\"ok\"}")

@@ -1,0 +1,11 @@
+goos: linux
+goarch: amd64
+pkg: example.org/auguard/internal/httpapi
+cpu: AMD Ryzen 9 5900HX with Radeon Graphics
+BenchmarkDecodeEvent-2   	  498319	      2419 ns/op	  38.44 MB/s	    1120 B/op	      14 allocs/op
+BenchmarkDecodeEvent-2   	  558463	      2548 ns/op	  36.50 MB/s	    1120 B/op	      14 allocs/op
+BenchmarkDecodeEvent-2   	  468206	      2567 ns/op	  36.23 MB/s	    1120 B/op	      14 allocs/op
+BenchmarkDecodeEvent-2   	  439987	      2543 ns/op	  36.58 MB/s	    1120 B/op	      14 allocs/op
+BenchmarkDecodeEvent-2   	  527769	      2580 ns/op	  36.05 MB/s	    1120 B/op	      14 allocs/op
+PASS
+ok  	example.org/auguard/internal/httpapi	6.339s
