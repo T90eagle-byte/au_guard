@@ -67,3 +67,29 @@ GOPROXY=off CGO_ENABLED=1 go test -race ./...
 GOPROXY=off go vet ./...
 ./scripts/check.sh
 ~~~
+
+## Дополнительное задание. CPU profile декодера
+
+~~~bash
+tmp=$(mktemp -d)
+GOPROXY=off CGO_ENABLED=1 go test ./internal/httpapi -run='^$' \
+  -bench='^BenchmarkDecodeEvent$' -benchmem -benchtime=5s -count=1 \
+  -o "$tmp/httpapi.test" -cpuprofile="$tmp/cpu.pprof"
+go tool pprof -top "$tmp/httpapi.test" "$tmp/cpu.pprof"
+go tool pprof -top -cum "$tmp/httpapi.test" "$tmp/cpu.pprof"
+rm -- "$tmp/httpapi.test" "$tmp/cpu.pprof"
+rmdir -- "$tmp"
+~~~
+
+В замере длительностью 5,94 с суммарно набралось 6,65 с samples.
+Наибольшее собственное время у runtime.futex: 2,38 с (35,79 %).
+Это системный примитив ожидания и пробуждения потоков, который
+использует рантайм Go. Значение относится ко всему тестовому процессу.
+Оно включает работу рантайма и не показывает причину блокировки
+конкретного вызова декодера. В накопительном профиле путь decodeEvent
+составил 72,78 %, включая вызываемые им функции. Суммарные samples
+могут превышать длительность записи при исполнении нескольких потоков.
+Результат относится к одной ВМ, одной короткой записи и одному
+фиксированному JSON. Он не описывает нагрузку работающего HTTP-сервера.
+
+Вывод сохранён в evidence/lab12/cpu-top.txt и cpu-cumulative.txt.

@@ -1,0 +1,143 @@
+File: httpapi.test
+Build ID: abc5282acdd4c8634f5a29d11ef071e755ab9b1f
+Type: cpu
+Time: 2026-12-01 11:10:45 MSK
+Duration: 5.94s, Total samples = 6.65s (111.88%)
+Showing nodes accounting for 5.73s, 86.17% of 6.65s total
+Dropped 125 nodes (cum <= 0.03s)
+      flat  flat%   sum%        cum   cum%
+     0.06s   0.9%   0.9%      4.91s 73.83%  example.org/auguard/internal/httpapi.BenchmarkDecodeEvent
+         0     0%   0.9%      4.91s 73.83%  testing.(*B).run1.func1
+         0     0%   0.9%      4.91s 73.83%  testing.(*B).runN
+     0.02s   0.3%  1.20%      4.84s 72.78%  example.org/auguard/internal/httpapi.decodeEvent
+     0.03s  0.45%  1.65%      4.51s 67.82%  example.org/auguard/internal/strictjson.DecodeObject
+     0.05s  0.75%  2.41%      3.64s 54.74%  encoding/json.(*Decoder).Decode
+     0.01s  0.15%  2.56%      2.91s 43.76%  runtime.systemstack
+     0.04s   0.6%  3.16%      2.42s 36.39%  runtime.mallocgc
+     2.38s 35.79% 38.95%      2.38s 35.79%  runtime.futex
+         0     0% 38.95%      2.16s 32.48%  runtime.futexwakeup
+         0     0% 38.95%      2.16s 32.48%  runtime.notewakeup
+         0     0% 38.95%      1.97s 29.62%  encoding/json.(*decodeState).unmarshal
+     0.01s  0.15% 39.10%      1.90s 28.57%  encoding/json.(*decodeState).value
+         0     0% 39.10%      1.90s 28.57%  runtime.startTheWorldWithSema
+     0.17s  2.56% 41.65%      1.86s 27.97%  encoding/json.(*decodeState).object
+         0     0% 41.65%      1.82s 27.37%  runtime.gcStart
+         0     0% 41.65%      1.82s 27.37%  runtime.gcStart.func4
+     0.26s  3.91% 45.56%      1.62s 24.36%  encoding/json.(*Decoder).readValue
+     0.04s   0.6% 46.17%      1.15s 17.29%  runtime.mallocgcSmallScanNoHeader
+     0.02s   0.3% 46.47%      1.04s 15.64%  encoding/json.(*Decoder).refill
+         0     0% 46.47%      1.04s 15.64%  runtime.makeslice
+         0     0% 46.47%      1.03s 15.49%  runtime.newobject
+     0.02s   0.3% 46.77%      0.98s 14.74%  runtime.mallocgcSmallNoscan
+     0.05s  0.75% 47.52%      0.87s 13.08%  encoding/json.(*decodeState).literalStore
+         0     0% 47.52%      0.72s 10.83%  runtime.gopreempt_m (inline)
+         0     0% 47.52%      0.72s 10.83%  runtime.goschedImpl
+         0     0% 47.52%      0.72s 10.83%  runtime.morestack
+         0     0% 47.52%      0.72s 10.83%  runtime.newstack
+         0     0% 47.52%      0.64s  9.62%  encoding/json.NewDecoder (inline)
+         0     0% 47.52%      0.49s  7.37%  runtime.lock (inline)
+         0     0% 47.52%      0.49s  7.37%  runtime.lock2
+         0     0% 47.52%      0.49s  7.37%  runtime.lockWithRank (inline)
+         0     0% 47.52%      0.48s  7.22%  runtime.gcBgMarkWorker
+     0.47s  7.07% 54.59%      0.47s  7.07%  runtime.osyield
+     0.06s   0.9% 55.49%      0.40s  6.02%  encoding/json.indirect
+         0     0% 55.49%      0.37s  5.56%  runtime.findRunnable
+         0     0% 55.49%      0.37s  5.56%  runtime.schedule
+         0     0% 55.49%      0.35s  5.26%  runtime.(*pageAlloc).scavenge
+         0     0% 55.49%      0.35s  5.26%  runtime.(*pageAlloc).scavenge.func1
+         0     0% 55.49%      0.35s  5.26%  runtime.(*pageAlloc).scavengeOne
+         0     0% 55.49%      0.35s  5.26%  runtime.(*scavengerState).init.func2
+         0     0% 55.49%      0.35s  5.26%  runtime.(*scavengerState).run
+         0     0% 55.49%      0.35s  5.26%  runtime.bgscavenge
+     0.35s  5.26% 60.75%      0.35s  5.26%  runtime.madvise
+         0     0% 60.75%      0.35s  5.26%  runtime.sysUnused (inline)
+         0     0% 60.75%      0.35s  5.26%  runtime.sysUnusedOS
+     0.01s  0.15% 60.90%      0.30s  4.51%  runtime.slicebytetostring
+         0     0% 60.90%      0.28s  4.21%  runtime.gcMarkDone
+     0.11s  1.65% 62.56%      0.22s  3.31%  encoding/json.unquoteBytes
+         0     0% 62.56%      0.22s  3.31%  runtime.futexsleep
+     0.05s  0.75% 63.31%      0.22s  3.31%  runtime.mallocgcTiny
+         0     0% 63.31%      0.21s  3.16%  runtime.gcBgMarkWorker.func2
+         0     0% 63.31%      0.21s  3.16%  runtime.gcDrain
+         0     0% 63.31%      0.20s  3.01%  runtime.(*mcache).nextFree
+     0.01s  0.15% 63.46%      0.19s  2.86%  runtime.(*mcache).refill
+         0     0% 63.46%      0.18s  2.71%  runtime.gcDrainMarkWorkerFractional (inline)
+         0     0% 63.46%      0.18s  2.71%  runtime.runSafePointFn
+     0.07s  1.05% 64.51%      0.17s  2.56%  encoding/json.(*decodeState).rescanLiteral
+     0.03s  0.45% 64.96%      0.16s  2.41%  gcWriteBarrier
+         0     0% 64.96%      0.16s  2.41%  runtime.wakep
+     0.03s  0.45% 65.41%      0.15s  2.26%  runtime.growslice
+         0     0% 65.41%      0.15s  2.26%  runtime.markroot
+         0     0% 65.41%      0.15s  2.26%  runtime.preemptM (inline)
+         0     0% 65.41%      0.15s  2.26%  runtime.signalM
+     0.15s  2.26% 67.67%      0.15s  2.26%  runtime.tgkill
+         0     0% 67.67%      0.14s  2.11%  runtime.(*mcentral).cacheSpan
+         0     0% 67.67%      0.14s  2.11%  runtime.mcall
+         0     0% 67.67%      0.14s  2.11%  runtime.park_m
+     0.09s  1.35% 69.02%      0.13s  1.95%  encoding/json.stateEndValue
+     0.01s  0.15% 69.17%      0.13s  1.95%  runtime.(*mcentral).grow
+         0     0% 69.17%      0.13s  1.95%  runtime.wbBufFlush
+         0     0% 69.17%      0.13s  1.95%  runtime.wbBufFlush.func1
+     0.01s  0.15% 69.32%      0.13s  1.95%  runtime.wbBufFlush1
+     0.03s  0.45% 69.77%      0.12s  1.80%  encoding/json.stateBeginValue
+         0     0% 69.77%      0.12s  1.80%  runtime.forEachP (inline)
+         0     0% 69.77%      0.12s  1.80%  runtime.forEachPInternal
+     0.01s  0.15% 69.92%      0.11s  1.65%  bytes.NewReader (inline)
+     0.01s  0.15% 70.08%      0.11s  1.65%  example.org/auguard/internal/events.Event.Validate
+     0.05s  0.75% 70.83%      0.11s  1.65%  reflect.(*rtype).Name
+         0     0% 70.83%      0.11s  1.65%  runtime.gcMarkDone.forEachP.func5
+         0     0% 70.83%      0.11s  1.65%  runtime.mPark (inline)
+     0.04s   0.6% 71.43%      0.11s  1.65%  runtime.mapaccess1_faststr
+         0     0% 71.43%      0.11s  1.65%  runtime.markroot.func1
+         0     0% 71.43%      0.11s  1.65%  runtime.notesleep
+         0     0% 71.43%      0.11s  1.65%  runtime.stopm
+     0.09s  1.35% 72.78%      0.10s  1.50%  encoding/json.stateInString
+         0     0% 72.78%      0.10s  1.50%  runtime.notetsleep
+         0     0% 72.78%      0.10s  1.50%  runtime.notetsleep_internal
+         0     0% 72.78%      0.09s  1.35%  runtime.gcMarkTermination
+     0.09s  1.35% 74.14%      0.09s  1.35%  runtime.memclrNoHeapPointers
+         0     0% 74.14%      0.09s  1.35%  runtime.preemptall
+         0     0% 74.14%      0.09s  1.35%  runtime.preemptone
+     0.09s  1.35% 75.49%      0.09s  1.35%  unicode/utf8.DecodeRune (inline)
+     0.02s   0.3% 75.79%      0.08s  1.20%  encoding/json.(*decodeState).scanWhile
+     0.01s  0.15% 75.94%      0.08s  1.20%  encoding/json.(*scanner).pushParseState
+     0.08s  1.20% 77.14%      0.08s  1.20%  runtime.asyncPreempt
+         0     0% 77.14%      0.08s  1.20%  runtime.gcMarkDone.func2
+         0     0% 77.14%      0.08s  1.20%  runtime.stopTheWorldWithSema
+     0.03s  0.45% 77.59%      0.07s  1.05%  bytes.TrimLeft
+     0.01s  0.15% 77.74%      0.07s  1.05%  internal/runtime/maps.(*Map).getWithoutKeySmallFastStr
+     0.02s   0.3% 78.05%      0.07s  1.05%  reflect.Value.Addr
+         0     0% 78.05%      0.07s  1.05%  runtime.(*mspan).initHeapBits
+         0     0% 78.05%      0.07s  1.05%  runtime.gcMarkTermination.func3
+         0     0% 78.05%      0.07s  1.05%  runtime.gcstopm
+         0     0% 78.05%      0.07s  1.05%  runtime.suspendG
+     0.02s   0.3% 78.35%      0.06s   0.9%  reflect.(*rtype).String
+     0.02s   0.3% 78.65%      0.06s   0.9%  reflect.TypeAssert[go.shape.interface { UnmarshalJSON error }]
+     0.06s   0.9% 79.55%      0.06s   0.9%  reflect.Value.Elem
+         0     0% 79.55%      0.06s   0.9%  runtime.findObject
+     0.06s   0.9% 80.45%      0.06s   0.9%  runtime.memmove
+         0     0% 80.45%      0.06s   0.9%  runtime.scanObject
+     0.06s   0.9% 81.35%      0.06s   0.9%  runtime.spanOf (inline)
+     0.03s  0.45% 81.80%      0.06s   0.9%  runtime.tryDeferToSpanScan
+     0.05s  0.75% 82.56%      0.06s   0.9%  runtime.typePointers.next
+     0.01s  0.15% 82.71%      0.05s  0.75%  encoding/json.state1
+         0     0% 82.71%      0.05s  0.75%  reflect.(*rtype).ptrTo
+         0     0% 82.71%      0.05s  0.75%  reflect.(*rtype).typeOff (inline)
+         0     0% 82.71%      0.05s  0.75%  reflect.ptrTo (inline)
+         0     0% 82.71%      0.05s  0.75%  reflect.resolveTypeOff
+         0     0% 82.71%      0.05s  0.75%  runtime.(*mheap).alloc
+         0     0% 82.71%      0.05s  0.75%  runtime.(*mheap).alloc.func1
+         0     0% 82.71%      0.05s  0.75%  runtime.(*mheap).allocSpan
+     0.05s  0.75% 83.46%      0.05s  0.75%  runtime.resolveTypeOff
+         0     0% 83.46%      0.05s  0.75%  runtime.rtype.typeOff (inline)
+     0.05s  0.75% 84.21%      0.05s  0.75%  runtime.scanblock
+         0     0% 84.21%      0.05s  0.75%  strings.Split (inline)
+     0.01s  0.15% 84.36%      0.05s  0.75%  strings.genSplit
+     0.04s   0.6% 84.96%      0.04s   0.6%  bytes.makeASCIISet (inline)
+     0.01s  0.15% 85.11%      0.04s   0.6%  encoding/json.(*scanner).reset (inline)
+     0.03s  0.45% 85.56%      0.04s   0.6%  encoding/json.state0
+     0.03s  0.45% 86.02%      0.04s   0.6%  encoding/json.stateBeginString
+     0.01s  0.15% 86.17%      0.04s   0.6%  runtime.(*sweepLocked).sweep
+         0     0% 86.17%      0.04s   0.6%  runtime.bgsweep
+         0     0% 86.17%      0.04s   0.6%  runtime.markrootBlock
+         0     0% 86.17%      0.04s   0.6%  runtime.sweepone
