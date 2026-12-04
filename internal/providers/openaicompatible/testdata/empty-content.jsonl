@@ -1,0 +1,6 @@
+{"case":"stop_empty","wire":{"choices":[{"finish_reason":"stop","message":{"content":""}}]}}
+{"case":"length_empty","wire":{"choices":[{"finish_reason":"length","message":{"content":""}}]}}
+{"case":"content_filter_empty","wire":{"choices":[{"finish_reason":"content_filter","message":{"content":""}}]}}
+{"case":"tool_calls_empty_without_call","wire":{"choices":[{"finish_reason":"tool_calls","message":{"content":""}}]}}
+{"case":"tool_calls_empty_with_call","wire":{"choices":[{"finish_reason":"tool_calls","message":{"content":"","tool_calls":[{"id":"empty-content-1","type":"function","function":{"name":"read_artifact","arguments":"{\"path\":\"day1.txt\"}"}}]}}]}}
+{"case":"stop_empty_with_refusal","wire":{"choices":[{"finish_reason":"stop","message":{"content":"","refusal":"Не могу выполнить запрос."}}]}}
