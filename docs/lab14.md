@@ -9,6 +9,8 @@ env -u AU_GUARD_API_KEY GOPROXY=off GOFLAGS=-mod=vendor \
     go run ./cmd/au-guard model --case plain
 env -u AU_GUARD_API_KEY GOPROXY=off GOFLAGS=-mod=vendor \
     go run ./cmd/au-guard model --case lookup
+env -u AU_GUARD_API_KEY GOPROXY=off GOFLAGS=-mod=vendor \
+    go run ./cmd/au-guard model --case refusal
 ```
 
 Команда выводит один доменный JSON. Имя случая задаётся флагом `--case`, путь к

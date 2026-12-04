@@ -123,3 +123,17 @@ func TestLab14ReplayRejectsInvalidFixture(t *testing.T) {
 		})
 	}
 }
+
+func TestLab14RefusalHasNoToolCall(t *testing.T) {
+	fixtures := loadFixture(t)
+	model, err := fixtures.New("refusal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := model.Complete(context.Background(), providers.Request{})
+	if err != nil || response.Kind != providers.KindRefusal ||
+		response.Text != "Не могу выполнить запрос." || response.ToolCall != nil {
+		t.Fatalf("refusal response=%+v err=%v", response, err)
+	}
+	t.Logf("case=refusal; kind=%s; tool_call absent; tool-call branch skipped", response.Kind)
+}
