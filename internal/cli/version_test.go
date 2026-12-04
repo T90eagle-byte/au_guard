@@ -46,3 +46,17 @@ func TestVersionOutputFailure(t *testing.T) {
 		t.Fatalf("exit=%d, stderr=%q", code, errOut.String())
 	}
 }
+
+func TestVersionArchitecture(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := Run(context.Background(), []string{"version"}, nil, &out, &errOut); code != 0 {
+		t.Fatalf("version exit=%d, stderr=%q", code, errOut.String())
+	}
+	var fields map[string]string
+	if err := json.Unmarshal(out.Bytes(), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if got := fields["goarch"]; got != runtime.GOARCH {
+		t.Fatalf("goarch=%q, want %q", got, runtime.GOARCH)
+	}
+}
