@@ -14,7 +14,7 @@ func (m ReplayModel) Complete(
 		return Response{}, err
 	}
 
-	return Response{Text: m.Text}, nil
+	return Response(m), nil
 }
 
 var _ Model = ReplayModel{}

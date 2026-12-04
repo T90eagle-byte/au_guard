@@ -65,7 +65,7 @@ func createTestEffects(t *testing.T, s *Store) {
 	}
 }
 
-var fixtureApplyError = errors.New("fixture apply failure")
+var errFixtureApply = errors.New("fixture apply failure")
 
 func writeTestEffect(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO side_effects(label) VALUES(?)", "reviewed")
@@ -85,11 +85,11 @@ func TestIdempotencyRejectsChangedPayload(t *testing.T) {
 			return nil, err
 		}
 		if fail {
-			return nil, fixtureApplyError
+			return nil, errFixtureApply
 		}
 		return []byte("{\"applied\": true}\n"), nil
 	}
-	if _, err := s.ExecuteAction(ctx, req, apply); !errors.Is(err, fixtureApplyError) {
+	if _, err := s.ExecuteAction(ctx, req, apply); !errors.Is(err, errFixtureApply) {
 		t.Fatalf("first apply: %v", err)
 	}
 	state, err := s.GetApproval(ctx, a.ID)

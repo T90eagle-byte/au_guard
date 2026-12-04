@@ -99,7 +99,7 @@ func Run(
 
 	commandCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
-	var reader io.Reader = in
+	reader := in
 
 	if *inputPath != "-" {
 		file, err := os.Open(*inputPath)

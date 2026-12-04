@@ -55,10 +55,10 @@ func ValidID(id string) bool {
 
 	for i := 0; i < len(id); i++ {
 		c := id[i]
-		if !((c >= 'A' && c <= 'Z') ||
-			(c >= 'a' && c <= 'z') ||
-			(c >= '0' && c <= '9') ||
-			c == '_' || c == '-') {
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_', c == '-':
+			continue
+		default:
 			return false
 		}
 	}

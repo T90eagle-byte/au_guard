@@ -277,9 +277,7 @@ func TestShutdownBlockedStdout(t *testing.T) {
 	}
 
 	// Проверяем длину одной записи stdout.
-	sample := fmt.Sprintf(
-		"{\"event_id\":\"e0001\",\"action\":\"observe\",\"reason\":\"low_severity\"}\n",
-	)
+	sample := "{\"event_id\":\"e0001\",\"action\":\"observe\",\"reason\":\"low_severity\"}\n"
 	if len(sample) != recordBytes {
 		t.Fatalf("decision size=%d, want 64", len(sample))
 	}
