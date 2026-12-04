@@ -14,7 +14,11 @@ func (m ReplayModel) Complete(
 		return Response{}, err
 	}
 
-	return Response(m), nil
+	response := Response{Kind: KindFinal, Text: m.Text}
+	if err := ValidateResponse(response); err != nil {
+		return Response{}, err
+	}
+	return response, nil
 }
 
 var _ Model = ReplayModel{}
