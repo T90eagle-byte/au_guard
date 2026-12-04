@@ -1,0 +1,15 @@
+stages: [check]
+
+check:
+  stage: check
+  tags: [alt-p11]
+  variables:
+    GOENV: "off"
+    GOWORK: "off"
+    GOTOOLCHAIN: "local"
+    GOFLAGS: "-mod=vendor"
+    CGO_ENABLED: "1"
+  script:
+    - bash scripts/release.sh 0.13.0
+  artifacts:
+    paths: [dist/]

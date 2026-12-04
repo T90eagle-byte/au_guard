@@ -1,0 +1,17 @@
+[Unit]
+Description=au_guard event service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/baranov/.local/share/au_guard
+ExecStart=/home/baranov/.local/lib/au_guard/au-guard serve --addr 127.0.0.1:8080 --artifact-root /home/baranov/.local/share/au_guard/artifacts --db /home/baranov/.local/share/au_guard/state.db --tokens-file /home/baranov/.local/share/au_guard/tokens.json
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+NoNewPrivileges=yes
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

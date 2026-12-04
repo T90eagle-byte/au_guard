@@ -2,3 +2,11 @@
 *~
 
 /var/
+/dist/
+/tools/bin/
+/tools/downloads/
+*.pprof
+*.prof
+*.test
+tokens.json
+*.token
