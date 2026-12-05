@@ -52,7 +52,7 @@ func (r *ArtifactReader) Close() error {
 	return r.root.Close()
 }
 
-func validateArtifactName(name string) error {
+func ValidateArtifactName(name string) error {
 	if name == "" || len(name) > 256 {
 		return ErrInvalidArtifactName
 	}
@@ -79,7 +79,7 @@ func (r *ArtifactReader) OpenRegular(
 		return nil, 0, err
 	}
 
-	if err := validateArtifactName(name); err != nil {
+	if err := ValidateArtifactName(name); err != nil {
 		return nil, 0, err
 	}
 

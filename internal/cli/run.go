@@ -49,6 +49,9 @@ func Run(
 	in io.Reader,
 	out, errOut io.Writer,
 ) int {
+	if len(args) > 0 && args[0] == "agent" {
+		return runAgent(ctx, args[1:], out, errOut)
+	}
 	if len(args) > 0 && args[0] == "model" {
 		return runModel(ctx, args[1:], out, errOut)
 	}
@@ -65,7 +68,7 @@ func Run(
 		return runToken(args[1:], out, errOut)
 	}
 	if len(args) == 0 || args[0] != "ingest" {
-		fmt.Fprintln(errOut, "argument_error: expected ingest, serve, token, migrate, version or model")
+		fmt.Fprintln(errOut, "argument_error: expected ingest, serve, token, migrate, version, model or agent")
 		return 2
 	}
 

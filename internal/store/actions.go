@@ -30,12 +30,39 @@ func (s *Store) ExecuteAction(ctx context.Context, req ActionRequest, apply func
 	if req.Key == "" || apply == nil {
 		return ActionResult{}, errors.New("missing idempotency key or action")
 	}
+	if req.ApprovalID == "" && !isReadAction(req) {
+		return ActionResult{}, ErrApprovalForbidden
+	}
 	return s.execute(ctx, "", "", req, apply)
+}
+
+func isReadAction(req ActionRequest) bool {
+	return req.Tool == string(policy.ReadArtifact) && req.ActorID != "" && req.Key != "" &&
+		req.ArgsHash != "" && req.ApprovalID == ""
+}
+
+// LookupReadAction reads a previously committed read receipt without invoking the tool again.
+func (s *Store) LookupReadAction(ctx context.Context, req ActionRequest) (ActionResult, bool, error) {
+	if !isReadAction(req) {
+		return ActionResult{}, false, ErrApprovalForbidden
+	}
+	result, err := replay(ctx, s.db, req)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ActionResult{}, false, nil
+	}
+	return result, err == nil, err
 }
 
 // ConsumeApproval выполняет mark_reviewed. Пустой key сохраняет поведение ЛР09
 // для клиентов, которые не передают Idempotency-Key.
 func (s *Store) ConsumeApproval(ctx context.Context, requestID, actor, id, key string, args tools.MarkReviewedArgs) (ActionResult, error) {
+	return s.ConsumeApprovalBounded(ctx, requestID, actor, id, key, args, 0)
+}
+
+var ErrActionResultLimit = errors.New("action_result_limit")
+
+// ConsumeApprovalBounded validates the serialized result before committing the review.
+func (s *Store) ConsumeApprovalBounded(ctx context.Context, requestID, actor, id, key string, args tools.MarkReviewedArgs, maxResult int) (ActionResult, error) {
 	hash, err := args.Digest()
 	if err != nil {
 		return ActionResult{}, err
@@ -51,6 +78,9 @@ func (s *Store) ConsumeApproval(ctx context.Context, requestID, actor, id, key s
 			return nil, err
 		}
 		data, err := json.Marshal(review)
+		if maxResult > 0 && len(data)+1 > maxResult {
+			return nil, ErrActionResultLimit
+		}
 		return append(data, '\n'), err
 	})
 }
@@ -108,7 +138,7 @@ func (s *Store) execute(ctx context.Context, requestID, target string, req Actio
 			return saved, err
 		}
 	}
-	if target == "" {
+	if target == "" && req.ApprovalID != "" {
 		entry, err := readApproval(ctx, tx, req.ApprovalID)
 		if err != nil {
 			return ActionResult{}, err
@@ -116,18 +146,20 @@ func (s *Store) execute(ctx context.Context, requestID, target string, req Actio
 		target = entry.Arguments.EventID
 	}
 	now := s.now()
-	if err := consume(ctx, tx, req, target, now); err != nil {
-		if errors.Is(err, ErrApprovalForbidden) || errors.Is(err, ErrApprovalConflict) || errors.Is(err, ErrApprovalExpired) {
-			// До apply транзакция может содержать только перевод в expired.
-			// В запись отказа не попадают аргументы, digest и входное имя инструмента.
-			if auditErr := recordAudit(ctx, tx, requestID, req.ActorID, "approval_consume", req.ApprovalID, "deny", "", stamp(now)); auditErr != nil {
-				return ActionResult{}, auditErr
+	if req.ApprovalID != "" {
+		if err := consume(ctx, tx, req, target, now); err != nil {
+			if errors.Is(err, ErrApprovalForbidden) || errors.Is(err, ErrApprovalConflict) || errors.Is(err, ErrApprovalExpired) {
+				// До apply транзакция может содержать только перевод в expired.
+				// В запись отказа не попадают аргументы, digest и входное имя инструмента.
+				if auditErr := recordAudit(ctx, tx, requestID, req.ActorID, "approval_consume", req.ApprovalID, "deny", "", stamp(now)); auditErr != nil {
+					return ActionResult{}, auditErr
+				}
+				if commitErr := tx.Commit(); commitErr != nil {
+					return ActionResult{}, commitErr
+				}
 			}
-			if commitErr := tx.Commit(); commitErr != nil {
-				return ActionResult{}, commitErr
-			}
+			return ActionResult{}, err
 		}
-		return ActionResult{}, err
 	}
 	data, err := apply(ctx, tx)
 	if err != nil {

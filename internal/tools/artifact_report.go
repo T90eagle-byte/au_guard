@@ -57,7 +57,7 @@ func (r *ArtifactReader) writeReportLocked(
 	if report.EventID == "" ||
 		report.Status == "" ||
 		report.Bytes < 0 ||
-		validateArtifactName(report.Artifact) != nil {
+		ValidateArtifactName(report.Artifact) != nil {
 		return ErrInvalidArtifactReport
 	}
 
@@ -150,7 +150,7 @@ func (r *ArtifactReader) UpdateHashReport(
 		return err
 	}
 
-	if validateArtifactName(result.Path) != nil ||
+	if ValidateArtifactName(result.Path) != nil ||
 		result.Bytes < 0 ||
 		result.Bytes > r.maxBytes {
 		return ErrHashReportMismatch

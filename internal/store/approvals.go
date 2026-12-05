@@ -68,6 +68,27 @@ func (s *Store) GetApproval(ctx context.Context, id string) (Approval, error) {
 }
 
 func (s *Store) CreateApproval(ctx context.Context, requestID, actor string, tool policy.Tool, args tools.MarkReviewedArgs, ttl time.Duration) (Approval, error) {
+	return s.createApproval(ctx, requestID, actor, tool, args, ttl, "approval_create")
+}
+
+// CreateAgentPending stores the immutable review arguments and marks their origin in the same transaction.
+func (s *Store) CreateAgentPending(ctx context.Context, requestID, actor string, args tools.MarkReviewedArgs, ttl time.Duration) (Approval, error) {
+	return s.createApproval(ctx, requestID, actor, policy.MarkReviewed, args, ttl, "agent_pending")
+}
+
+func (s *Store) GetAgentPending(ctx context.Context, id string) (Approval, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM audit WHERE action='agent_pending' AND target_id=?)", id).Scan(&exists)
+	if err != nil {
+		return Approval{}, err
+	}
+	if !exists {
+		return Approval{}, ErrApprovalNotFound
+	}
+	return readApproval(ctx, s.db, id)
+}
+
+func (s *Store) createApproval(ctx context.Context, requestID, actor string, tool policy.Tool, args tools.MarkReviewedArgs, ttl time.Duration, action string) (Approval, error) {
 	hash, err := args.Digest()
 	if err != nil || actor == "" || tool != policy.MarkReviewed || ttl <= 0 {
 		return Approval{}, ErrApprovalForbidden
@@ -90,7 +111,7 @@ func (s *Store) CreateApproval(ctx context.Context, requestID, actor string, too
 		a.ID, a.ActorID, a.Tool, args.EventID, args.ResolutionCode, a.Digest, stamp(now), stamp(a.ExpiresAt)); err != nil {
 		return Approval{}, err
 	}
-	if err := recordAudit(ctx, tx, requestID, actor, "approval_create", a.ID, "allowed", "", stamp(now)); err != nil {
+	if err := recordAudit(ctx, tx, requestID, actor, action, a.ID, "allowed", "", stamp(now)); err != nil {
 		return Approval{}, err
 	}
 	return a, tx.Commit()
